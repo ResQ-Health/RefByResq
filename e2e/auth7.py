@@ -1,0 +1,100 @@
+import asyncio, re
+from playwright.async_api import async_playwright
+B='http://localhost:4173'
+res=[]
+def ok(n,c,x=''): res.append((n,bool(c),x))
+async def fresh(b,w=390,h=844,dark=False):
+    ctx=await b.new_context(viewport={'width':w,'height':h}, color_scheme='dark' if dark else 'light')
+    pg=await ctx.new_page(); errs=[]
+    pg.on('pageerror',lambda e: errs.append(str(e)))
+    return ctx,pg,errs
+async def body(pg): return await pg.locator('body').inner_text()
+async def main():
+  async with async_playwright() as p:
+    b=await p.chromium.launch(args=['--no-sandbox'])
+    # entry look
+    ctx,pg,errs=await fresh(b,1440,900); await pg.goto(B+'/sign-in'); await pg.wait_for_timeout(900)
+    t=await body(pg)
+    ok('entry copy', 'Welcome to RefByResQ.' in t and 'REFBYRESQ FOR CLINICIANS' in t and 'Meet RefByResQ'.upper() in t.upper(), '')
+    ok('google button', await pg.get_by_role('button',name='Continue with Google').count()==1)
+    await pg.screenshot(path='e2e/out/a7-dk.png'); await ctx.close()
+    # existing doctor by phone
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in')
+    await pg.get_by_role('button',name='Continue',exact=True).click(); await pg.wait_for_timeout(300)
+    ok('empty phone error', 'Enter your phone number' in await body(pg))
+    await pg.screenshot(path='e2e/out/a7-ph.png')
+    await pg.locator('#phone').fill('0803 000 0000'); await pg.get_by_role('button',name='Continue',exact=True).click()
+    await pg.wait_for_url('**/sign-in/code'); await pg.screenshot(path='e2e/out/a7-code.png')
+    ok('code lede', 'by SMS' in await body(pg))
+    await pg.get_by_label('6-digit code').fill('123456'); await pg.wait_for_url(re.compile(r'/(home|welcome)'),timeout=8000)
+    ok('phone sign-in lands', True, pg.url); ok('no errors phone', not errs, errs); await ctx.close()
+    # patient refused
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in'); await pg.locator('#phone').fill('0803 111 1111')
+    await pg.get_by_role('button',name='Continue',exact=True).click(); await pg.wait_for_url('**/sign-in/notice'); await pg.wait_for_timeout(600)
+    ok('patient refused', 'Clinician portal only' in await body(pg)); await ctx.close()
+    # email typo + new account setup
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in'); await pg.get_by_role('button',name='Continue with email').click()
+    await pg.wait_for_url('**/sign-in/email'); await pg.get_by_label('Email address').fill('newdoc@gmial.com')
+    await pg.get_by_role('button',name='Send code').click(); await pg.wait_for_timeout(300)
+    ok('typo fix offered', await pg.get_by_role('button',name='Use newdoc@gmail.com').count()==1)
+    await pg.get_by_role('button',name='Use newdoc@gmail.com').click(); await pg.get_by_role('button',name='Send code').click()
+    await pg.wait_for_url('**/sign-in/code'); await pg.get_by_label('6-digit code').fill('123456'); await pg.wait_for_url('**/sign-in/setup')
+    await pg.get_by_role('button',name='Create account').click(); await pg.wait_for_timeout(300)
+    t=await body(pg); ok('setup errors', 'Fix the highlighted fields' in t and 'Tick the box' in t)
+    await pg.screenshot(path='e2e/out/a7-setup.png',full_page=True)
+    await pg.get_by_label('First name').fill('Tola'); await pg.get_by_label('Last name').fill('Bello')
+    await pg.locator('#lic').fill('MDCN/12345'); await pg.get_by_role('button',name='Create account').click(); await pg.wait_for_timeout(200)
+    ok('licence needs body', 'Add the issuing body' in await body(pg))
+    await pg.locator('#body').fill('MDCN'); await pg.locator('input[type=checkbox]').check()
+    await pg.get_by_role('button',name='Create account').click(); await pg.wait_for_url('**/welcome**',timeout=8000)
+    ok('new account -> welcome', True, pg.url)
+    await pg.get_by_role('button',name=re.compile('get started')).click(); await pg.wait_for_url('**/home'); await pg.wait_for_timeout(600)
+    await pg.evaluate("(p)=>{history.pushState({usr:null,key:'t'+Date.now(),idx:999},'',p);dispatchEvent(new PopStateEvent('popstate',{state:history.state}))}", '/settings/password'); await pg.wait_for_timeout(900)
+    t=await body(pg); ok('new account: set password, no current asked', 'Set a password' in t and await pg.locator('input[autocomplete=current-password]').count()==0, t[:200])
+    await pg.screenshot(path='e2e/out/a7-setpw.png',full_page=True)
+    await pg.get_by_label('Password', exact=True).fill('NewPassw0rd!'); await pg.get_by_label('Confirm password', exact=True).fill('NewPassw0rd!')
+    await pg.get_by_role('button',name='Set password').click(); await pg.wait_for_timeout(900)
+    ok('password set', 'Password set' in await body(pg))
+    ok('no errors setup', not errs, errs); await ctx.close()
+    # password + unverified email
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in/password')
+    await pg.get_by_label('Phone number or email').fill('unverified@example.com'); await pg.get_by_label('Password',exact=True).fill('Passw0rd!')
+    await pg.get_by_role('button',name='Sign in',exact=True).click(); await pg.wait_for_url('**/sign-in/code'); await pg.wait_for_timeout(600)
+    ok('unverified -> code', 'verify your email' in await body(pg))
+    await pg.get_by_label('6-digit code').fill('123456'); await pg.wait_for_url(re.compile(r'/(home|welcome)'),timeout=8000)
+    ok('verify-code signs in', True, pg.url); await ctx.close()
+    # wrong password + tries
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in/password')
+    await pg.get_by_label('Phone number or email').fill('08030000000'); await pg.get_by_label('Password',exact=True).fill('nope')
+    await pg.get_by_role('button',name='Sign in',exact=True).click(); await pg.wait_for_timeout(500)
+    ok('wrong password message', 'not right' in (await body(pg)).lower() or 'password' in (await body(pg)).lower())
+    await pg.screenshot(path='e2e/out/a7-pw.png'); await ctx.close()
+    # email resend + resends exhausted
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in/email'); await pg.get_by_label('Email address').fill('adaeze.nwosu@example.com')
+    await pg.get_by_role('button',name='Send code').click(); await pg.wait_for_url('**/sign-in/code')
+    reqs=[]; pg.on('request', lambda r: reqs.append(r.url) if '/api/' in r.url else None)
+    await pg.evaluate("() => {}")
+    t=await body(pg); ok('resend timer', 'send a new code in' in t)
+    await ctx.close()
+    # forgot flow
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/sign-in/password'); await pg.get_by_role('link',name='Forgot your password?').click()
+    await pg.get_by_label('Phone number or email').fill('adaeze.nwosu@example.com'); await pg.get_by_role('button',name='Send code').click()
+    await pg.wait_for_url('**/sign-in/code'); await pg.wait_for_timeout(500); _b=await body(pg); ok('reset lede', 'If there is a ResQ clinician account' in _b, _b[:300])
+    await pg.get_by_label('6-digit code').fill('123456'); await pg.wait_for_url('**/new-password')
+    await pg.get_by_label('New password',exact=True).fill('Better!Pass9'); await pg.get_by_label('Confirm new password').fill('Better!Pass9')
+    t=await body(pg); await pg.screenshot(path='e2e/out/a7-newpw.png')
+    await pg.get_by_role('button',name='Save password and sign in').click(); await pg.wait_for_url(re.compile(r'/(home|welcome)'),timeout=8000)
+    ok('reset signs in', True, pg.url); await ctx.close()
+    # google mock + ?auth=google
+    ctx,pg,errs=await fresh(b); await pg.goto(B+'/?auth=google'); await pg.wait_for_url('**/sign-in?auth=google')
+    ok('auth=google banner', 'Tap Continue with Google' in await body(pg))
+    await pg.get_by_role('button',name='Continue with Google').click(); await pg.wait_for_url(re.compile(r'/(home|welcome)'),timeout=8000)
+    ok('google signs in', True, pg.url); ok('no errors google', not errs, errs); await ctx.close()
+    # back arrow & dark
+    ctx,pg,errs=await fresh(b,390,844,True); await pg.goto(B+'/sign-in/email'); await pg.get_by_role('button',name='Back to sign in').click()
+    await pg.wait_for_url(re.compile(r'/sign-in$')); ok('back arrow', True)
+    await pg.screenshot(path='e2e/out/a7-dark.png'); await ctx.close()
+    ctx,pg,errs=await fresh(b,1440,900,True); await pg.goto(B+'/sign-in'); await pg.wait_for_timeout(900); await pg.screenshot(path='e2e/out/a7-dkdark.png'); await ctx.close()
+    await b.close()
+  for n,c,x in res: print('PASS' if c else 'FAIL', n, '' if c else x)
+asyncio.run(main())

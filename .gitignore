@@ -1,0 +1,7 @@
+node_modules
+dist
+dev-dist
+storybook-static
+*.local
+.env
+e2e/out/

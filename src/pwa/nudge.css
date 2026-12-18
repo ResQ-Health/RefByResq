@@ -1,0 +1,4 @@
+.install-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); color: var(--body); text-align: left; }
+.install-nudge img { border-radius: 8px; flex: none; }
+.install-nudge p { margin: 0; flex: 1 1 180px; font-size: 14px; line-height: 1.4; }
+.install-nudge-actions { display: flex; gap: 6px; margin-left: auto; }

@@ -1,0 +1,18 @@
+/* Two or more option cards (who chooses the centre; where a code goes) */
+.who-choose { display: grid; gap: 12px; }
+@media (min-width: 700px) { .who-choose { grid-template-columns: 1fr 1fr; } }
+.choose-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 16px; border-radius: 18px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.choose-card:hover:not(:disabled) { border-color: var(--text); }
+.choose-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.choose-card.on { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.choose-card:disabled { opacity: 0.55; cursor: not-allowed; }
+.choose-card > span:last-child { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.choose-card b { font-size: 16px; }
+.choose-card small { color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.choose-card .radio-dot { width: 22px; height: 22px; margin-top: 9px; border-radius: 999px; border: 2px solid var(--line-strong); flex: none; display: grid; place-items: center; }
+.choose-card.on .radio-dot { border-color: var(--primary); }
+.choose-card.on .radio-dot::after { content: ''; width: 10px; height: 10px; border-radius: 999px; background: var(--primary); }
+.choose-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); flex: none; }
+.choose-card.on .choose-ic { background: var(--p-bg); color: var(--p-fg); }
+.pw-current { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pw-current > .field { align-self: stretch; }

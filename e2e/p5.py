@@ -1,0 +1,73 @@
+import asyncio, re, sys
+from playwright.async_api import async_playwright
+B='http://localhost:4173'
+res=[]
+def ok(n,c,e=''): res.append((n,bool(c),e))
+async def nav(pg, path):
+    await pg.evaluate("(p)=>{history.pushState({usr:null,key:'t'+Date.now(),idx:999},'',p);dispatchEvent(new PopStateEvent('popstate',{state:history.state}))}", path)
+    await pg.wait_for_timeout(500)
+async def text(pg): return await pg.locator('body').inner_text()
+async def main(theme, w, tag):
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=['--no-sandbox'])
+        ctx = await b.new_context(viewport={'width':w,'height':844}, device_scale_factor=2, color_scheme=theme)
+        pg = await ctx.new_page(); errs=[]; pops=[]
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.on('console', lambda m: errs.append('C '+m.text) if m.type=='error' else None)
+        ctx.on('page', lambda np: pops.append(np))
+        async def shot(n, full=True):
+            await pg.wait_for_timeout(350); await pg.screenshot(path=f'e2e/out/f5-{tag}-{n}.png', full_page=full)
+        await pg.goto(B+'/sign-in'); await pg.evaluate(f"localStorage.setItem('rbr_theme','{theme}')")
+        await pg.locator('#phone').fill('0803 000 0000'); await pg.get_by_role('button', name='Continue', exact=True).click()
+        await pg.wait_for_url('**/sign-in/code'); await pg.get_by_label('6-digit code').fill('123456'); await pg.wait_for_url('**/home'); await pg.wait_for_timeout(700)
+        t=await text(pg)
+        ok('home shows new result', 'results to review' in t or 'New result' in t)
+        ok('no gate without urgent pending', await pg.locator('dialog.gate[open]').count()==0)
+        await nav(pg, '/results'); await shot('1results')
+        t=await text(pg); ok('results inbox', 'To review' in t and 'Femi Lawal' in t)
+        # urgent arrives
+        await nav(pg, '/settings'); await pg.get_by_role('button', name='Send an urgent result').click(); await pg.wait_for_timeout(900)
+        ok('gate appears at once', await pg.locator('dialog.gate[open]').count()==1)
+        await shot('2gate', False)
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
+        ok('gate cannot be closed with Esc', await pg.locator('dialog.gate[open]').count()==1)
+        await pg.locator('dialog.gate').get_by_role('button', name='Open result').click(); await pg.wait_for_timeout(900)
+        ok('gate gone on the result', await pg.locator('dialog.gate[open]').count()==0 and '/results/res_urgent' in pg.url, pg.url)
+        await shot('3urgent')
+        ok('review blocked until acknowledged', await pg.get_by_role('button', name='Acknowledge first').is_disabled())
+        await nav(pg, '/home'); 
+        ok('gate returns elsewhere', await pg.locator('dialog.gate[open]').count()==1)
+        await pg.locator('dialog.gate').get_by_role('button', name='Open result').click(); await pg.wait_for_timeout(700)
+        await pg.get_by_role('button', name='Acknowledge', exact=True).first.click(); await pg.wait_for_timeout(300)
+        d = pg.locator('dialog[open]')
+        await d.get_by_role('button', name='Acknowledge', exact=True).click(); await pg.wait_for_timeout(300)
+        ok('ack needs read box', 'Confirm you have read' in await text(pg))
+        await d.locator('input[type=checkbox]').check()
+        await d.get_by_role('button', name='Acknowledge', exact=True).click(); await pg.wait_for_timeout(300)
+        ok('ack needs a note', 'Say what you will do' in await text(pg))
+        await d.get_by_label('What will you do?').fill('Called patient, same-day neurosurgery review.')
+        await d.get_by_role('button', name='Acknowledge', exact=True).click(); await pg.wait_for_timeout(900)
+        t=await text(pg); ok('acknowledged', 'Urgent finding acknowledged' in t)
+        await pg.get_by_role('button', name='Mark as reviewed').click(); await pg.wait_for_timeout(700)
+        ok('reviewed', 'Reviewed' in await text(pg))
+        ok('no "tell the patient" (patients are notified automatically)', await pg.get_by_role('button', name=re.compile('Tell the patient')).count()==0)
+        await pg.get_by_role('button', name='Full report', exact=True).click(); await pg.wait_for_timeout(1200)
+        ok('pdf opens in new tab', len(pops)>=1, len(pops))
+        await nav(pg, '/home'); ok('gate gone after ack', await pg.locator('dialog.gate[open]').count()==0)
+        # notifications
+        await nav(pg, '/notifications'); await shot('5notices')
+        t=await text(pg); ok('notifications listed', 'Urgent result: Amaka Obi' in t and 'Mark all read' in t)
+        await pg.get_by_text('Harbour Point Diagnostics declined a booking').click(); await pg.wait_for_timeout(600)
+        ok('notice opens its referral', '/referrals/REF-EX-0007' in pg.url, pg.url)
+        await nav(pg, '/notifications'); await pg.get_by_role('button', name='Mark all read').click(); await pg.wait_for_timeout(500)
+        ok('all read', await pg.locator('.unread-dot').count()==0)
+        await nav(pg, '/settings/notifications'); await pg.wait_for_timeout(500); await shot('6prefs')
+        crit = pg.get_by_role('switch', name='Urgent results: Push')
+        ok('urgent push locked on', await crit.is_checked() and await crit.is_disabled())
+        await pg.get_by_role('switch', name='Patient paid: Text').check(force=True); await pg.wait_for_timeout(1200)
+        ok('pref saved', await pg.get_by_role('switch', name='Patient paid: Text').is_checked())
+        ok('no page errors', not errs, errs[:3])
+        await b.close()
+    for n,c,e in res: print('PASS' if c else 'FAIL', n, '' if c else e)
+t=sys.argv[1] if len(sys.argv)>1 else 'light'; w=int(sys.argv[2]) if len(sys.argv)>2 else 390
+asyncio.run(main(t,w,f'{t[0]}{w}'))

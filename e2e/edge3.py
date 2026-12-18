@@ -1,0 +1,142 @@
+import re
+import asyncio, re, json
+from playwright.async_api import async_playwright
+B='http://localhost:4173'
+res=[]
+def ok(n,c,e=''): res.append((n,bool(c),e))
+async def signin(pg):
+    await pg.goto(B+'/sign-in'); await pg.locator('#phone').fill('0803 000 0000')
+    await pg.get_by_role('button', name='Continue', exact=True).click(); await pg.wait_for_url('**/sign-in/code')
+    await pg.get_by_label('6-digit code').fill('123456'); await pg.wait_for_url('**/home')
+async def nav(pg, path):
+    await pg.evaluate("(p)=>{history.pushState({usr:null,key:'t'+Date.now(),idx:999},'',p);dispatchEvent(new PopStateEvent('popstate',{state:history.state}))}", path)
+    await pg.wait_for_timeout(450)
+async def text(pg): return await pg.locator('body').inner_text()
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=['--no-sandbox'])
+        ctx = await b.new_context(viewport={'width':390,'height':844})
+        pg = await ctx.new_page(); errs=[]
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        await signin(pg)
+        # 1 draft autosave + close
+        await nav(pg, '/refer'); await pg.wait_for_url('**/patient')
+        await pg.get_by_label('First name').fill('Tobi'); await pg.get_by_label('Last name').fill('Draft')
+        await pg.get_by_role('button', name='Close').click(); await pg.wait_for_timeout(500)
+        ok('close shows saved toast', 'Saved as a draft' in await text(pg))
+        await nav(pg, '/referrals?tab=drafts'); await pg.wait_for_timeout(400)
+        ok('draft listed', 'Tobi Draft' in await text(pg))
+        await nav(pg, '/home'); await pg.wait_for_timeout(400)
+        ok('home nudge', 'Finish the referral for Tobi Draft' in await text(pg))
+        await pg.get_by_text('Finish the referral for Tobi Draft').click(); await pg.wait_for_url('**/patient')
+        ok('draft resumes with name', (await pg.get_by_label('First name').input_value() + ' ' + await pg.get_by_label('Last name').input_value()) == 'Tobi Draft')
+        # 2 reload keeps it
+        await pg.reload(); await pg.wait_for_timeout(900)
+        ok('reload keeps draft', (await pg.get_by_label('First name').input_value() + ' ' + await pg.get_by_label('Last name').input_value()) == 'Tobi Draft')
+        # 4 minor -> guardian
+        await pg.get_by_role('button', name='Male', exact=True).click(); await pg.get_by_label('Day').fill('02'); await pg.get_by_label('Month').fill('02'); await pg.get_by_label('Year').fill('2016')
+        await pg.locator('input[type=tel]').fill('08031112222'); await pg.get_by_role('button', name='Next: Request').click(); await pg.wait_for_url('**/request')
+        await pg.locator('.scan-card').first.locator('.select-btn').first.click(); await pg.wait_for_timeout(250); await pg.locator('dialog[open]').get_by_role('option', name='Ultrasound (US)', exact=True).click(); await pg.wait_for_timeout(250)
+        await pg.get_by_role('button', name='Choose').click(); await pg.locator('dialog[open]').get_by_text('Abdomen', exact=True).click(); await pg.locator('dialog[open]').get_by_role('button', name=re.compile('^Done')).click()
+        await pg.wait_for_timeout(400)
+        ok('no safety section for ultrasound', 'Safety checks' not in await text(pg) and 'Step 2 of 4' in await text(pg), re.findall(r'Step \d of \d', await text(pg)))
+        await pg.get_by_role('button', name='Emergency', exact=True).click()
+        await pg.get_by_label('Reason for the scan').fill('Severe abdominal pain since morning, vomiting.')
+        await pg.get_by_role('button', name=re.compile('^Next')).click(); await pg.wait_for_timeout(300)
+        ok('emergency needs acknowledgement', '/request' in pg.url and 'Confirm you have read' in await text(pg))
+        await pg.locator('.check-card input').check(); await pg.get_by_role('button', name=re.compile('^Next')).click(); await pg.wait_for_url(re.compile(r'/(centre|review)$')); await (pg.get_by_role('button', name=re.compile('^Next')).click() if pg.url.endswith('/centre') else pg.wait_for_timeout(1)); await pg.wait_for_url('**/review')
+        await pg.wait_for_timeout(400); t=await text(pg)
+        ok('minor offers a parent or guardian (optional)', 'add a parent or guardian' in t.lower() and 'agreed to share' not in t.lower(), t[:300])
+        await pg.get_by_role('button', name='Add a parent or guardian').click(); await pg.wait_for_timeout(200)
+        await pg.locator('.check-card input').first.check(); await pg.get_by_role('button', name='Send referral').click(); await pg.wait_for_timeout(300)
+        ok('guardian, once added, must be complete', '/review' in pg.url and 'Enter the parent or guardian' in await text(pg))
+        await pg.get_by_label('Name', exact=True).fill('Bisi Draft'); await pg.locator('.sub-body input[type=tel]').fill('08035556666')
+        await pg.get_by_label('Relationship').select_option('Parent')
+        # 11 offline send keeps draft
+        await pg.evaluate("localStorage.setItem('rbr_mock_scenario','offline')")
+        await pg.locator('.check-card input').last.check()
+        await pg.get_by_role('button', name='Send referral').click(); await pg.wait_for_timeout(1200)
+        ok('offline send: error, stays', '/review' in pg.url and 'offline' in (await text(pg)).lower(), pg.url)
+        await pg.evaluate("localStorage.setItem('rbr_mock_scenario','normal')")
+        # 10 double click send -> one referral
+        before = await pg.evaluate("Object.keys(localStorage).length")
+        btn = pg.get_by_role('button', name='Send referral')
+        await btn.dblclick(); await pg.wait_for_url('**/sent', timeout=8000)
+        await nav(pg, '/referrals'); await pg.wait_for_timeout(600)
+        ok('double send creates one referral', (await text(pg)).count('Tobi Draft') == 1, (await text(pg)).count('Tobi Draft'))
+        await nav(pg, '/referrals?tab=drafts')
+        try: await pg.get_by_text('No drafts').first.wait_for(timeout=5000)
+        except Exception: pass
+        ok('draft gone after send', 'No drafts' in await text(pg))
+        # 8 resend cooldown + focus
+        await nav(pg, '/referrals'); await pg.get_by_text('Tobi Draft').first.click(); await pg.wait_for_timeout(500)
+        detail = pg.url
+        ok('only Share link, no Send again', await pg.get_by_role('button', name=re.compile('Send (again|link)')).count()==0 and await pg.get_by_role('button', name='Share link').count()==1)
+        await pg.get_by_role('button', name='Share link').click(); await pg.wait_for_timeout(400)
+        ae = await pg.evaluate("document.activeElement && (document.activeElement.className + '|' + (document.activeElement.textContent||'').slice(0,20))")
+        ok('focus inside sheet', 'skip-link' not in ae, ae)
+        await pg.keyboard.press('Escape')
+        # 6 edit
+        await pg.get_by_role('link', name='Edit').click(); await pg.wait_for_url('**/review')
+        await pg.get_by_role('button', name='Edit examination').click(); await pg.wait_for_url('**/request')
+        await pg.get_by_label('Reason for the scan').fill('Severe abdominal pain since morning, vomiting. Now fever.')
+        for _ in range(3):
+            if '/review' in pg.url: break
+            await pg.get_by_role('button', name=re.compile('^Next')).click(); await pg.wait_for_timeout(300)
+        await pg.get_by_role('button', name='Save changes').click(); await pg.wait_for_timeout(1000)
+        ok('edit saved', pg.url == detail and 'Now fever' in await text(pg), pg.url)
+        # 9 refer again prefill
+        await pg.get_by_role('link', name='Refer again').click(); await pg.wait_for_url('**/request')
+        await pg.get_by_role('button', name='Back to patient').click(); await pg.wait_for_url('**/patient')
+        ok('refer again prefills patient', (await pg.get_by_label('First name').input_value() + ' ' + await pg.get_by_label('Last name').input_value()) == 'Tobi Draft')
+        await pg.get_by_role('button', name='Close').click(); await pg.wait_for_timeout(300)
+        # 7 cancel
+        await nav(pg, detail.replace(B,''))
+        await pg.get_by_role('button', name='Cancel referral').click(); await pg.wait_for_timeout(300)
+        await pg.locator('dialog[open]').get_by_role('button', name='Cancel referral').click(); await pg.wait_for_timeout(300)
+        ok('cancel needs reason', 'Choose a reason' in await text(pg))
+        await pg.locator('dialog[open]').get_by_text('Sent by mistake').click()
+        await pg.locator('dialog[open]').get_by_role('button', name='Cancel referral').click(); await pg.wait_for_timeout(900)
+        t=await text(pg)
+        ok('cancelled banner, no edit/cancel', 'Cancelled' in t and 'Sent by mistake' in t and await pg.get_by_role('link', name='Edit').count()==0)
+        await pg.screenshot(path='e2e/out/e3-cancelled.png', full_page=True)
+        # 14 paid referral has no edit
+        await nav(pg, '/referrals?tab=all'); await pg.wait_for_timeout(400)
+        await pg.get_by_text('Amaka Obi').first.click(); await pg.wait_for_timeout(500)
+        ok('paid referral: no edit/cancel', await pg.get_by_role('link', name='Edit').count()==0 and await pg.get_by_role('button', name='Cancel referral').count()==0)
+        # 12 licence
+        await nav(pg, '/profile/licence'); await pg.wait_for_timeout(400)
+        await pg.locator('input[type=file]').set_input_files('e2e/fixtures/fake.pdf'); await pg.wait_for_timeout(300)
+        ok('renamed file refused', 'Use a PDF, JPG or PNG' in await text(pg))
+        await pg.locator('input[type=file]').set_input_files('e2e/fixtures/lic.png'); await pg.wait_for_timeout(300)
+        await pg.get_by_role('button', name='Send for review').click(); await pg.wait_for_timeout(900)
+        ok('licence in review', '/profile' in pg.url and 'in review' in (await text(pg)).lower(), pg.url)
+        # 13 signature
+        await nav(pg, '/profile/signature'); await pg.wait_for_timeout(400)
+        ok('no signature: name used', 'Signed with your name' in await text(pg) and await pg.locator('.sig-preview .req-esign-name').count()==1 and 'Stamp' not in await text(pg))
+        await nav(pg, '/referrals/REF-EX-0004/print'); await pg.wait_for_timeout(700)
+        ok('requisition signed with name when none drawn', await pg.locator('.req-esign-name').count()==1 and await pg.locator('.req-esign-img').count()==0)
+        await nav(pg, '/profile/signature'); await pg.wait_for_timeout(400)
+        await pg.get_by_role('button', name='Draw a signature').click(); await pg.wait_for_timeout(200)
+        await pg.get_by_role('button', name='Save signature').click(); await pg.wait_for_timeout(300)
+        ok('empty signature refused', 'Sign in the box first' in await text(pg))
+        box = await pg.locator('.sig-pad canvas').bounding_box()
+        await pg.mouse.move(box['x']+30, box['y']+120); await pg.mouse.down()
+        for i in range(30): await pg.mouse.move(box['x']+30+i*8, box['y']+120 - (i%7)*8)
+        await pg.mouse.up()
+        await pg.get_by_role('button', name='Save signature').click(); await pg.wait_for_timeout(700)
+        ok('signature saved', await pg.locator('.sig-preview img').count()==1)
+        await pg.screenshot(path='e2e/out/e3-sig.png', full_page=True)
+        await nav(pg, detail.replace(B,'') + '/print')
+        ok('form shows signature + cancelled mark', await pg.locator('.req-esign-img').count()>=1 and await pg.locator('.req-cancelled').count()==1)
+        await pg.screenshot(path='e2e/out/e3-form.png', full_page=True)
+        # 3 sign out clears drafts
+        await nav(pg, '/refer'); await pg.wait_for_url('**/patient'); await pg.get_by_label('First name').fill('Keep'); await pg.get_by_label('Last name').fill('Me'); await pg.wait_for_timeout(300)
+        has = await pg.evaluate("Object.keys(localStorage).some(k=>k.startsWith('rbr_draft'))")
+        await nav(pg, '/more'); await pg.get_by_role('button', name=re.compile('Sign out')).click(); await pg.wait_for_timeout(700)
+        gone = await pg.evaluate("!Object.keys(localStorage).some(k=>k.startsWith('rbr_draft'))")
+        ok('sign-out clears device drafts', has and gone, (has, gone))
+        ok('no page errors', not errs, errs[:3])
+        await b.close()
+    for n,c,e in res: print('PASS' if c else 'FAIL', n, '' if c else e)
+asyncio.run(main())

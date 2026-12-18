@@ -1,0 +1,10 @@
+/* Handwriting for electronic signatures: one weight, Latin only, loaded only where a signature shows. (OFL font) */
+@font-face {
+  font-family: 'RQ Signature';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/dancing-script/files/dancing-script-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+.rqv-sig, .req-esign-name { font-family: 'RQ Signature', 'Segoe Script', 'Snell Roundhand', cursive !important; font-weight: 600 !important; letter-spacing: 0.01em; }

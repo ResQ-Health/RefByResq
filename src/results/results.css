@@ -1,0 +1,43 @@
+/* ---------- Results ---------- */
+.unread-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--focus); margin-left: 8px; vertical-align: middle; flex: none; }
+.gap-12 { height: 12px; }
+.critical-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; background: var(--danger-bg); box-shadow: var(--shadow-1), inset 0 0 0 2px color-mix(in srgb, var(--danger) 45%, transparent); }
+.critical-card h2 { display: flex; align-items: center; gap: 8px; font: 800 17px var(--font-body); color: var(--danger); }
+.critical-card p { color: var(--text); font-size: 15px; line-height: 1.5; }
+.critical-card.done { background: var(--surface); box-shadow: var(--shadow-1); }
+.critical-card.done h2 { color: var(--text); }
+.impression { white-space: pre-wrap; color: var(--text); font-size: 16px; line-height: 1.6; margin-bottom: 14px; }
+.as-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 700; }
+
+/* Urgent result gate: covers the app, cannot be closed. */
+.gate::backdrop { background: rgba(60, 8, 8, 0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.gate-body { padding: 28px 22px calc(env(safe-area-inset-bottom) + 22px); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.gate-icon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--danger-bg); color: var(--danger); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--danger) 12%, transparent); } }
+.gate-body h2 { font: 800 24px var(--font-display); color: var(--text); }
+.gate-body p { color: var(--body); font-size: 15.5px; line-height: 1.5; }
+.gate-body b { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .gate-icon { animation: none; } }
+
+/* ---------- Notifications ---------- */
+.notice-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--n-bg); color: var(--n-fg); }
+.notice-icon.k-critical_result { background: var(--danger-bg); color: var(--danger); }
+.notice-icon.k-result_ready { background: var(--d-bg); color: var(--d-fg); }
+.notice-icon.k-paid { background: var(--d-bg); color: var(--d-fg); }
+.notice-icon.k-booked, .notice-icon.k-booking_changed { background: var(--p-bg); color: var(--p-fg); }
+.notice-unread { font-weight: 800; }
+.push-card, .prefs-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.push-card h2, .prefs-card h2 { font: 700 16px var(--font-body); color: var(--text); }
+.push-card .btn { align-self: flex-start; }
+.prefs-grid { display: flex; flex-direction: column; }
+.prefs-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 58px); align-items: center; gap: 4px; min-height: 52px; border-bottom: 1px solid var(--line); }
+.prefs-row:last-child { border-bottom: 0; }
+.prefs-row > span:first-child { font-size: 14.5px; color: var(--text); font-weight: 600; display: flex; flex-direction: column; }
+.prefs-row small { font-weight: 500; color: var(--muted); font-size: 12px; }
+.prefs-row > span:not(:first-child) { display: grid; place-items: center; }
+.prefs-head { min-height: 32px; }
+.prefs-head span { font-size: 12px !important; color: var(--muted) !important; font-weight: 700 !important; }
+.switch.sm { width: 44px; height: 26px; }
+.switch.sm span::after { width: 20px; height: 20px; }
+.switch.sm input:checked + span::after { transform: translateX(18px); }
+.switch input:disabled + span { opacity: 0.6; cursor: not-allowed; }

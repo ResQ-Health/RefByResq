@@ -1,0 +1,49 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; height: 100%; }
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--body);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+#root { min-height: 100dvh; }
+h1, h2, h3 { color: var(--text); margin: 0; letter-spacing: -0.015em; }
+p { margin: 0; }
+a { color: var(--text); text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+img, svg { display: block; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+::selection { background: var(--tint); color: var(--tint-text); }
+
+.display { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.025em; color: var(--text); }
+.muted { color: var(--muted); }
+.tnum { font-variant-numeric: tabular-nums; }
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: fixed; left: 12px; top: calc(12px + var(--safe-top)); z-index: 1000;
+  padding: 10px 16px; border-radius: var(--r-pill); background: var(--primary); color: var(--on-primary);
+  font-weight: 700; text-decoration: none; transform: translateY(-200%); transition: transform var(--t-fast) var(--ease);
+}
+.skip-link:focus-visible { transform: none; }
+
+/* Hide patient data when the app is in the background (app switcher snapshots) or locked. */
+.privacy-blur { filter: blur(18px) saturate(0.6); pointer-events: none; user-select: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  .chip::before { forced-color-adjust: none; background: CanvasText; }
+  .btn { border: 1px solid ButtonText; }
+}

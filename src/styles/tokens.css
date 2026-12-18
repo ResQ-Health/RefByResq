@@ -1,0 +1,102 @@
+/* RefByResQ design tokens. Light and dark from one set of names (see claude/doctor-app-ui-direction.md).
+   Every colour pair used for text passes WCAG 4.5:1 on its surface. */
+:root,
+[data-theme='light'] {
+  --bg: #f4f5fa;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --surface-3: #e4e7f0;
+  --line: #e4e6ef;
+  --line-strong: #c9ccdc;
+  --text: #181962;
+  --body: #454768;
+  --muted: #5d5f80; /* 4.9:1 on surface-2, 5.6:1 on bg */
+  --primary: #181962;
+  --primary-hover: #23257d;
+  --on-primary: #ffffff;
+  --btn-shadow: 4px 4px 0 #59ebe9;
+  --tint: #e8f5fb;
+  --tint-text: #181962;
+  --focus: #1c79d7;
+  --link: #155fae; /* text links: 6:1 on bg */
+  --hero: #181962;
+  --hero-fg: #ffffff;
+  --hero-sub: #c9caf0;
+  --hero-line: transparent;
+  --scrim: rgba(11, 12, 30, 0.42);
+  --glass: rgba(255, 255, 255, 0.82);
+  --shadow-1: 0 1px 2px rgba(24, 25, 98, 0.04), 0 6px 20px rgba(24, 25, 98, 0.06);
+  --shadow-2: 0 2px 6px rgba(24, 25, 98, 0.06), 0 18px 48px rgba(24, 25, 98, 0.14);
+  --n-bg: #eef0f6; --n-fg: #5d5f7e;
+  --p-bg: #e4f2fc; --p-fg: #12507e;
+  --d-bg: #e2f8f6; --d-fg: #0b5f5c;
+  --s-bg: #f8ecfc; --s-fg: #7a2fb8;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --badge: #f998ff;
+  --on-badge: #181962;
+  --skeleton: #e6e8f0;
+}
+
+[data-theme='dark'] {
+  --bg: #0b0c1e;
+  --surface: #15163a;
+  --surface-2: #1e2048;
+  --surface-3: #282a56;
+  --line: #2a2c58;
+  --line-strong: #3d4078;
+  --text: #f1f2ff;
+  --body: #c9cbe8;
+  --muted: #9799c0;
+  --primary: #59ebe9;
+  --primary-hover: #7af0ee;
+  --on-primary: #0b0c1e;
+  --btn-shadow: none;
+  --tint: rgba(89, 235, 233, 0.12);
+  --tint-text: #8af3f0;
+  --focus: #59ebe9;
+  --link: #7cc4ff;
+  --hero: #1c1e63;
+  --hero-fg: #ffffff;
+  --hero-sub: #b9bbe8;
+  --hero-line: rgba(255, 255, 255, 0.08);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --glass: rgba(21, 22, 58, 0.8);
+  --shadow-1: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 24px 60px rgba(0, 0, 0, 0.55);
+  --n-bg: rgba(255, 255, 255, 0.07); --n-fg: #b9bbda;
+  --p-bg: rgba(66, 168, 247, 0.16); --p-fg: #a3d6ff;
+  --d-bg: rgba(89, 235, 233, 0.14); --d-fg: #8af3f0;
+  --s-bg: rgba(180, 79, 213, 0.22); --s-fg: #e7b2f8;
+  --danger: #ffb4ab;
+  --danger-bg: rgba(255, 99, 71, 0.14);
+  --badge: #f998ff;
+  --on-badge: #181962;
+  --skeleton: #22244e;
+}
+
+:root {
+  --font-body: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', var(--font-body);
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px; --s-8: 48px;
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --tap: 44px;
+  --sidebar-w: 248px;
+  --rail-w: 76px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* Brand strip: the design system's signature, used as a thin line only. */
+:root {
+  --strip: linear-gradient(90deg, #742fc0 0 14.28%, #b44fd5 0 28.57%, #f998ff 0 42.85%, #1c79d7 0 57.14%, #24a0e3 0 71.42%, #42a8f7 0 85.71%, #59ebe9 0);
+}
