@@ -54,37 +54,53 @@ const defaultAllowedOrigins = [
   'https://www.resqhealth.africa',
   'https://resq-website-dusky.vercel.app',
   'https://resq-client.vercel.app',
+  'https://resqclinician-rouge.vercel.app',
 ];
+const vercelHostOrigins = [
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : '',
+  process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : '',
+].filter(Boolean);
 const envAllowedOrigins = [
   ...(process.env.CORS_ORIGINS || '').split(','),
   process.env.LANDING_PAGE_URL || '',
   process.env.FRONTEND_URL || '',
   process.env.CLINICIAN_PORTAL_URL || '',
+  ...vercelHostOrigins,
 ]
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 const allowedOrigins = new Set([...defaultAllowedOrigins, ...envAllowedOrigins]);
 const allowedOriginPatterns = [
   /^https:\/\/([a-z0-9-]+\.)?resqhealth\.africa$/,
-  /^https:\/\/resq-website(?:-[a-z0-9-]+)?\.vercel\.app$/,
+  /^https:\/\/(?:resq-website|resqclinician|refbyresq)(?:-[a-z0-9-]+)?\.vercel\.app$/,
 ];
 
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      const normalized = origin.replace(/\/+$/, '');
-      if (
-        allowedOrigins.has(normalized) ||
-        allowedOriginPatterns.some((pattern) => pattern.test(normalized))
-      ) {
-        return callback(null, true);
-      }
-      return callback(new Error(`CORS origin not allowed: ${origin}`));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+  cors((req, callback) => {
+    const origin = (req.headers.origin || '').replace(/\/+$/, '');
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const isSameOrigin = Boolean(
+      origin && host && (origin === `https://${host}` || origin === `http://${host}`)
+    );
+
+    if (
+      !origin ||
+      isSameOrigin ||
+      allowedOrigins.has(origin) ||
+      allowedOriginPatterns.some((pattern) => pattern.test(origin))
+    ) {
+      return callback(null, {
+        origin: true,
+        credentials: true,
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+      });
+    }
+
+    return callback(new Error(`CORS origin not allowed: ${origin}`));
   })
 );
 
