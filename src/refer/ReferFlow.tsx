@@ -73,8 +73,8 @@ export function ReferStart() {
       if (!r) { started.current = true; navigate('/referrals', { replace: true }); return; }
       d = draftFrom(r, rebook ? 'rebook' : edit ? 'edit' : 'again');
     } else if (forPatient) {
-      // "Refer again" from a patient's page: a new referral with their details filled in.
-      if (!refs.data) return;
+      // "Refer again" or "Refer patient" from a patient's page: wait until patient list loads.
+      if (!patients.length && !refs.data) return;
       const hit = patients.find((x) => x.key === forPatient);
       d = emptyDraft('new');
       if (hit) d = { ...d, patient: { ...patientFields(hit), fromKey: hit.key } };
@@ -448,18 +448,38 @@ function PatientStep({ d, update, errors }: StepProps) {
   const p = d.patient;
   const { patients } = usePatients();
   const [picking, setPicking] = useState(false);
+  const lastLookup = useRef('');
   const age = ageOn(p.dob);
   const set = <K extends keyof ReferDraft['patient']>(k: K, v: ReferDraft['patient'][K]) => update((x) => ({ ...x, patient: { ...x.patient, [k]: v } }));
   const parts = nameParts(p);
   const setName = (firstName: string, lastName: string) => update((x) => ({ ...x, patient: { ...x.patient, firstName, lastName, name: joinName(firstName, lastName) } }));
   const from = p.fromKey ? patients.find((x) => x.key === p.fromKey) : null;
 
+  const lookupByEmail = async (raw: string) => {
+    const email = raw.trim().toLowerCase();
+    if (!email.includes('@') || !email.includes('.') || lastLookup.current === email) return;
+    lastLookup.current = email;
+    try {
+      const res = await api('GET /patients/lookup', { query: { email } });
+      if (res.found && res.patient) {
+        const hit = res.patient;
+        update((x) => ({
+          ...x,
+          patient: {
+            ...patientFields({ name: hit.fullName, gender: hit.gender, dob: hit.dob, phone: hit.phone, email: hit.email || email, address: hit.address }),
+            fromKey: x.patient.fromKey,
+          },
+        }));
+      }
+    } catch { /* ignore background lookup error */ }
+  };
+
   return (
     <>
       {d.mode === 'new' && patients.length > 0 ? (
         from
-          ? <div className="picked"><Icon name="patients" size={18} /><span>From your earlier referrals</span><button type="button" className="link-btn" onClick={() => update((x) => ({ ...x, patient: { ...emptyDraft().patient } }))}>Clear</button></div>
-          : <Button full icon="search" onClick={() => setPicking(true)}>Choose someone you referred before</Button>
+          ? <div className="picked"><Icon name="patients" size={18} /><span>From existing patients</span><button type="button" className="link-btn" onClick={() => update((x) => ({ ...x, patient: { ...emptyDraft().patient } }))}>Clear</button></div>
+          : <Button full icon="search" onClick={() => setPicking(true)}>Choose an existing patient</Button>
       ) : null}
       <div className="name-pair">
         <TextField label="First name" autoComplete="off" autoCapitalize="words" spellCheck={false} value={parts.first} onChange={(e) => setName(e.target.value, parts.last)} error={errors.firstName} />
@@ -471,10 +491,10 @@ function PatientStep({ d, update, errors }: StepProps) {
       </FieldBlock>
       <DateField label="Date of birth" value={p.dob} onChange={(v) => set('dob', v)} error={errors.dob} hint={age !== null && age >= 0 ? `${age} ${age === 1 ? 'year' : 'years'} old` : 'Day, month, year'} />
       <PhoneField label="Phone" dial={p.dial} onDial={(v) => set('dial', v)} value={p.phone} onChange={(v) => set('phone', v)} error={errors.phone} hint="The booking link goes here." />
-      <TextField label="Email" optional={!requireEmail} hint={requireEmail ? 'The booking link is sent here.' : undefined} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} value={p.email} onChange={(e) => set('email', e.target.value)} error={errors.email} />
+      <TextField label="Email" optional={!requireEmail} hint={requireEmail ? 'The booking link is sent here.' : undefined} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} value={p.email} onChange={(e) => set('email', e.target.value)} onBlur={(e) => void lookupByEmail(e.target.value)} error={errors.email} />
       <TextField label="Address" optional autoComplete="off" value={p.address} onChange={(e) => set('address', e.target.value)} error={errors.address} />
 
-      <Sheet open={picking} onClose={() => setPicking(false)} title="Earlier patients">
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Existing patients">
         <PatientPicker onPick={(key) => {
           const hit = patients.find((x) => x.key === key);
           if (hit) {

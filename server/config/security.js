@@ -56,12 +56,15 @@ export const getPatientPortalUrl = () =>
     .trim()
     .replace(/\/+$/, '');
 
-export const getCoreApiBaseUrl = () =>
-  (
-    process.env.PATIENT_API_BASE_URL ||
-    (process.env.NODE_ENV === 'development'
+export const getCoreApiBaseUrl = () => {
+  const configured = (process.env.PATIENT_API_BASE_URL || '').trim();
+  const isVercel = Boolean(process.env.VERCEL);
+  if (configured && !(isVercel && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(configured))) {
+    return configured.replace(/\/+$/, '');
+  }
+  return (
+    !isVercel && process.env.NODE_ENV === 'development'
       ? 'http://localhost:5001'
-      : 'https://server-16pz.onrender.com')
-  )
-    .trim()
-    .replace(/\/+$/, '');
+      : 'https://resq-client.vercel.app'
+  ).replace(/\/+$/, '');
+};

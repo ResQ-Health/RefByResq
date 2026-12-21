@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { BookingEvent, ClinicianAppointment, Referral } from '../contract/contract';
+import type { BookingEvent, ClinicianAppointment, PatientDirectoryEntry, Referral } from '../contract/contract';
 import { apiChecked, api } from '../api/client';
 import { ReferralListSchema } from '../api/schemas';
 import { setData, peek, useResource } from './store';
@@ -76,7 +76,12 @@ export function upsertReferral(r: Referral): void {
   const rest = list.filter((x) => x.referralId !== r.referralId);
   setData('referrals', [r, ...rest].sort((a, b) => time(b.createdAt) - time(a.createdAt)));
 }
-export const useAppointments = () => useResource('appointments', fetchAppointments);
+const fetchPatients = async (signal: AbortSignal): Promise<PatientDirectoryEntry[]> => {
+  const res = await api('GET /patients', { signal });
+  return Array.isArray(res.patients) ? res.patients : [];
+};
+
+export const usePatientDirectory = () => useResource('patients', fetchPatients);
 
 export function time(v: string | undefined | null): number {
   const t = v ? new Date(v).getTime() : Number.NaN;
@@ -95,7 +100,7 @@ export function attentionList(refs: Referral[] | undefined, now = Date.now()): A
     .sort((x, y) => rank[x.tone] - rank[y.tone]);
 }
 
-/* ---------- Patients (built from the doctor's own referrals; never the platform-wide list) ---------- */
+/* ---------- Patients (referred patients merged with GET /api/patients directory) ---------- */
 export interface PatientSummary {
   key: string;
   name: string;
@@ -105,7 +110,8 @@ export interface PatientSummary {
   dob: string;
   address: string;
   referrals: Referral[];
-  last: Referral;
+  last: Referral | null;
+  referred: boolean;
 }
 
 /** Opaque id for addresses, so a patient's email or phone never appears in a URL or browser history. */
@@ -126,14 +132,13 @@ export function identityOf(r: Pick<Referral, 'patientEmail' | 'patientPhone' | '
   return 'n:' + (r.patientName ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-export function buildPatients(refs: Referral[] | undefined): PatientSummary[] {
-  if (!refs) return [];
+export function buildPatients(refs: Referral[] | undefined, directory?: PatientDirectoryEntry[]): PatientSummary[] {
   const map = new Map<string, PatientSummary>();
-  for (const r of refs) {
+  for (const r of refs ?? []) {
     const key = opaqueKey(identityOf(r));
     const p = map.get(key);
     if (!p) {
-      map.set(key, { key, name: r.patientName, email: r.patientEmail, phone: r.patientPhone, gender: r.patientGender, dob: r.patientDob, address: r.patientAddress, referrals: [r], last: r });
+      map.set(key, { key, name: r.patientName, email: r.patientEmail, phone: r.patientPhone, gender: r.patientGender, dob: r.patientDob, address: r.patientAddress, referrals: [r], last: r, referred: true });
     } else {
       p.referrals.push(r);
       // Fill gaps from older referrals; the newest non-empty value wins.
@@ -144,13 +149,45 @@ export function buildPatients(refs: Referral[] | undefined): PatientSummary[] {
       p.address ||= r.patientAddress;
     }
   }
-  return [...map.values()].sort((a, b) => time(b.last.createdAt) - time(a.last.createdAt));
+  const list = [...map.values()].sort((a, b) => time(b.last?.createdAt) - time(a.last?.createdAt));
+  for (const d of directory ?? []) {
+    const id = identityOf({ patientEmail: d.email, patientPhone: d.phone, patientName: d.name });
+    const key = opaqueKey(id);
+    if (map.has(key)) continue;
+    const p: PatientSummary = {
+      key,
+      name: d.name || 'Patient',
+      email: d.email || '',
+      phone: d.phone || '',
+      gender: d.gender && d.gender !== 'Not specified' ? d.gender : '',
+      dob: d.dob || '',
+      address: d.address || '',
+      referrals: [],
+      last: null,
+      referred: false,
+    };
+    map.set(key, p);
+    list.push(p);
+  }
+  return list;
 }
 
+export const useAppointments = () => useResource('appointments', fetchAppointments);
+
 export function usePatients() {
-  const res = useReferrals();
-  const patients = useMemo(() => buildPatients(res.data), [res.data]);
-  return { ...res, patients };
+  const refs = useReferrals();
+  const dir = usePatientDirectory();
+  const patients = useMemo(() => buildPatients(refs.data, dir.data), [refs.data, dir.data]);
+  const loading = (refs.loading && dir.loading) || (!refs.data && !dir.data && (refs.loading || dir.loading));
+  const reload = async () => { await Promise.all([refs.reload(), dir.reload()]); };
+  return {
+    data: refs.data,
+    loading,
+    refreshing: refs.refreshing || dir.refreshing,
+    error: !dir.data ? refs.error ?? dir.error : undefined,
+    reload,
+    patients,
+  };
 }
 
 /* ---------- Days (Lagos time) ---------- */

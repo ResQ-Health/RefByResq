@@ -333,7 +333,7 @@ export const getClinicianAppointments = async (clinicianToken) => {
     const response = await fetch(targetUrl, {
       method: 'GET',
       headers,
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(2000),
     });
     const data = await response.json().catch(() => null);
 

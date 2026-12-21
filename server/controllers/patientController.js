@@ -106,7 +106,7 @@ export const lookupPatient = async (req, res) => {
   }
 };
 
-// 2. Get clinician's own referred patients (scoped strictly to authenticated clinician - fixes F3)
+// 2. Get patient directory: clinician's referred patients + registered ResQ patient accounts (for lookup/directory)
 export const getPatients = async (req, res) => {
   try {
     const doctorEmail = String(req.user?.email || '').toLowerCase().trim();
@@ -123,6 +123,15 @@ export const getPatients = async (req, res) => {
 
     const patientsMap = new Map();
 
+    const toInitials = (name) =>
+      String(name || 'Patient')
+        .split(' ')
+        .map((p) => p[0])
+        .filter(Boolean)
+        .slice(0, 2)
+        .join('')
+        .toUpperCase() || 'P';
+
     referrals.forEach((ref) => {
       const email = (ref.patientEmail || '').toLowerCase().trim();
       const phone = (ref.patientPhone || '').trim();
@@ -131,15 +140,6 @@ export const getPatients = async (req, res) => {
 
       if (!patientsMap.has(key)) {
         const name = ref.patientName || 'Patient';
-        const initials =
-          name
-            .split(' ')
-            .map((p) => p[0])
-            .filter(Boolean)
-            .slice(0, 2)
-            .join('')
-            .toUpperCase() || 'P';
-
         patientsMap.set(key, {
           id: String(ref._id),
           name,
@@ -148,7 +148,7 @@ export const getPatients = async (req, res) => {
           dob: ref.patientDob || '',
           phone,
           address: ref.patientAddress || '',
-          createdRelative: 'Registered',
+          createdRelative: 'Referred',
           createdDate: ref.createdAt
             ? new Date(ref.createdAt).toLocaleDateString('en-GB', {
                 day: '2-digit',
@@ -156,9 +156,63 @@ export const getPatients = async (req, res) => {
                 year: 'numeric',
               })
             : 'On file',
-          initials,
+          initials: toInitials(name),
+          referredByMe: true,
         });
       }
+    });
+
+    // Include registered ResQ patient accounts just like the legacy clinician portal
+    const users = await User.find({
+      user_type: {
+        $nin: [
+          'Clinician',
+          'clinician',
+          'DiagnosticProvider',
+          'diagnosticprovider',
+          'Doctor',
+          'doctor',
+          'Admin',
+          'admin',
+        ],
+      },
+      email: { $not: /@resq\.com$/i },
+    })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+
+    users.forEach((u) => {
+      const email = (u.email || u.contact_details?.email_address || '').toLowerCase().trim();
+      const phone =
+        u.phone_number || u.phoneNumber || u.contact_details?.phone_number || '';
+      const key = email || phone;
+      if (!key || patientsMap.has(key)) return;
+
+      const first = u.personal_details?.first_name || '';
+      const last = u.personal_details?.last_name || '';
+      const compositeName = `${first} ${last}`.trim();
+      const name = u.full_name || u.fullname || compositeName || 'Patient';
+
+      patientsMap.set(key, {
+        id: u.id || String(u._id),
+        name,
+        email,
+        gender: u.gender || u.personal_details?.gender || 'Not specified',
+        dob: formatDob(u.dob || u.date_of_birth || u.personal_details?.date_of_birth || ''),
+        phone,
+        address: u.address || u.location_details?.address || '',
+        createdRelative: 'Registered',
+        createdDate: u.createdAt
+          ? new Date(u.createdAt).toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            })
+          : 'On file',
+        initials: toInitials(name),
+        referredByMe: false,
+      });
     });
 
     const patients = Array.from(patientsMap.values());

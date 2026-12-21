@@ -22,6 +22,48 @@ import { createNotice, recordCommissionForPaidReferral } from '../services/notic
 
 const OPEN_REFERRAL = 'Patient Choice (Open Referral)';
 
+const normalizeReferralDoc = (r) => {
+  const slotObj = r.slot && typeof r.slot === 'object' ? r.slot : {};
+  return {
+    ...r,
+    referralId: String(r.referralId || r._id || ''),
+    patientName: String(r.patientName || 'Patient'),
+    patientEmail: String(r.patientEmail || ''),
+    patientPhone: String(r.patientPhone || ''),
+    patientGender: String(r.patientGender || ''),
+    patientDob: String(r.patientDob || ''),
+    patientAddress: String(r.patientAddress || ''),
+    scanType: String(r.scanType || 'Diagnostic Scan'),
+    bodyPart: String(r.bodyPart || ''),
+    contrastOption: String(r.contrastOption || 'Not Specified'),
+    clinicalNote: String(r.clinicalNote || ''),
+    priority: String(r.priority || 'Routine'),
+    facilityName: String(r.facilityName || OPEN_REFERRAL),
+    facilityAddress: String(r.facilityAddress || ''),
+    facilityPrice: Number(r.facilityPrice) || 0,
+    slot: {
+      date: String(slotObj.date || ''),
+      time: String(slotObj.time || ''),
+      display: String(slotObj.display || ''),
+    },
+    status: String(r.status || 'Submitted'),
+    paymentStatus: String(r.paymentStatus || 'Pending'),
+    ...(r.createdAt ? { createdAt: new Date(r.createdAt).toISOString() } : {}),
+    ...(r.updatedAt ? { updatedAt: new Date(r.updatedAt).toISOString() } : {}),
+  };
+};
+
+const toIsoDateYmd = (raw) => {
+  if (!raw) return '';
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+    return raw.toISOString().slice(0, 10);
+  }
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
+};
+
 const generateReferralId = () => {
   const now = new Date();
   const y = now.getFullYear();
@@ -510,11 +552,13 @@ export const getReferrals = async (req, res) => {
         .filter(Boolean)
     );
 
+    const normalizedReferrals = referrals.map(normalizeReferralDoc);
+
     return res.status(200).json({
       success: true,
-      count: referrals.length,
+      count: normalizedReferrals.length,
       uniquePatientCount: uniquePatients.size,
-      referrals,
+      referrals: normalizedReferrals,
     });
   } catch (error) {
     console.error('Get referrals error:', error);
@@ -987,7 +1031,8 @@ export const getClinicianAppointmentsProxy = async (req, res) => {
 
     if (mongoose.connection.readyState === 1) {
       try {
-        const appointmentsCol = mongoose.connection.db.collection('appointments');
+        const db = mongoose.connection.db;
+        const appointmentsCol = db.collection('appointments');
         const query = {
           $or: [
             { 'formData.clinicianEmail': { $regex: emailRegex } },
@@ -996,11 +1041,47 @@ export const getClinicianAppointmentsProxy = async (req, res) => {
           ],
         };
 
-        const dbAppts = await appointmentsCol.find(query).sort({ createdAt: -1 }).toArray();
+        const dbAppts = await appointmentsCol
+          .find(query)
+          .sort({ appointment_date: -1, created_at: -1, createdAt: -1 })
+          .toArray();
+
+        const providerIds = [
+          ...new Set(dbAppts.map((a) => a.provider_id || a.providerId).filter(Boolean).map(String)),
+        ];
+        const serviceIds = [
+          ...new Set(dbAppts.map((a) => a.service_id || a.serviceId).filter(Boolean).map(String)),
+        ];
+        const [providersList, servicesList] = await Promise.all([
+          providerIds.length
+            ? db
+                .collection('providers')
+                .find({ id: { $in: providerIds } })
+                .project({ id: 1, name: 1, facility_name: 1 })
+                .toArray()
+                .catch(() => [])
+            : Promise.resolve([]),
+          serviceIds.length
+            ? db
+                .collection('services')
+                .find({ id: { $in: serviceIds } })
+                .project({ id: 1, name: 1, scan_type: 1, body_part: 1 })
+                .toArray()
+                .catch(() => [])
+            : Promise.resolve([]),
+        ]);
+        const providerById = new Map(providersList.map((p) => [String(p.id), p]));
+        const serviceById = new Map(servicesList.map((s) => [String(s.id), s]));
 
         dbAppts.forEach((app) => {
           const id = String(app.id || app._id);
           seenIds.add(id);
+          const rawDate = app.slot?.date || app.date || app.appointment_date || '';
+          const apptDate = toIsoDateYmd(rawDate);
+          const apptTime = String(app.slot?.time || app.start_time || '');
+          const prov = providerById.get(String(app.provider_id || app.providerId || ''));
+          const svc = serviceById.get(String(app.service_id || app.serviceId || ''));
+
           localAppointments.push({
             _id: app._id,
             id,
@@ -1008,21 +1089,35 @@ export const getClinicianAppointmentsProxy = async (req, res) => {
             patientName: app.patientName || app.formData?.patientName || 'Unknown Patient',
             patientEmail: app.patientEmail || app.formData?.patientEmail || '',
             patientPhone: app.patientPhone || app.formData?.patientPhone || '',
-            scanType: app.scanType || app.formData?.scanType || app.serviceName || 'Diagnostic Scan',
-            bodyPart: app.bodyPart || app.formData?.bodyPart || '',
-            facilityName: app.facilityName || app.formData?.facilityName || 'Diagnostic Center',
+            scanType:
+              app.scanType ||
+              app.formData?.scanType ||
+              app.serviceName ||
+              svc?.scan_type ||
+              svc?.name ||
+              'Diagnostic Scan',
+            bodyPart: app.bodyPart || app.formData?.bodyPart || svc?.body_part || '',
+            facilityName:
+              app.facilityName ||
+              app.formData?.facilityName ||
+              prov?.facility_name ||
+              prov?.name ||
+              'Diagnostic Center',
             slot: {
-              date: app.date || '',
-              time: app.start_time || '',
-              display: app.date && app.start_time ? `${app.date} at ${app.start_time}` : app.date || '',
+              date: apptDate,
+              time: apptTime,
+              display:
+                app.slot?.display ||
+                (apptDate && apptTime ? `${apptDate} at ${apptTime}` : apptDate || ''),
             },
-            date: app.date || '',
-            start_time: app.start_time || '',
+            date: apptDate,
+            start_time: apptTime,
             end_time: app.end_time || '',
             status: app.status || 'Confirmed',
-            paymentStatus: app.payment?.status === 'completed' ? 'Paid' : app.paymentStatus || 'Pending',
+            paymentStatus:
+              app.payment?.status === 'completed' ? 'Paid' : app.paymentStatus || 'Pending',
             referralId: app.formData?.referralId || app.formData?.identificationNumber || '',
-            createdAt: app.createdAt || new Date().toISOString(),
+            createdAt: app.createdAt || app.created_at || new Date().toISOString(),
             source: 'appointments_db',
           });
         });
