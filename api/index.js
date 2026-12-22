@@ -25,6 +25,14 @@ export default async function handler(req, res) {
     }
   }
 
+  const url = String(req.url || '');
+  if (mongoose.connection.readyState !== 1 && !url.startsWith('/api/health')) {
+    return res.status(503).json({
+      success: false,
+      message: 'Database connection unavailable. Please configure MONGODB_URI in deployment settings.',
+    });
+  }
+
   if (!catalogSeeded && mongoose.connection.readyState === 1) {
     try {
       await seedClinicalCatalog();
