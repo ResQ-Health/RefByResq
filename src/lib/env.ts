@@ -10,7 +10,7 @@ export const env = {
   supportPhone: (import.meta.env.VITE_SUPPORT_PHONE as string | undefined) ?? '',
   supportWhatsApp: (import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined) ?? '',
   supportEmail: (import.meta.env.VITE_SUPPORT_EMAIL as string | undefined) ?? '',
-  websiteUrl: ((import.meta.env.VITE_WEBSITE_URL as string | undefined) || 'https://www.resqhealth.africa').replace(/\/+$/, ''),
+  websiteUrl: ((import.meta.env.VITE_WEBSITE_URL as string | undefined) || 'https://resq-website-dusky.vercel.app').replace(/\/+$/, ''),
   idleLockMinutes: clampInt(import.meta.env.VITE_IDLE_LOCK_MINUTES, 15, 0, 240),
   // Google sign-in (Firebase web settings; public by design). Empty API key hides "Continue with Google".
   firebase: {
