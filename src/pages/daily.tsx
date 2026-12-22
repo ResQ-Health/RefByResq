@@ -733,27 +733,34 @@ export function DownloadRequisition({ r, label = 'Download PDF', variant = 'prim
 export function PatientsPage() {
   const { patients, loading, error, reload, data } = usePatients();
   const [q, setQ] = useState('');
+  const [tab, setTab] = useState<'all' | 'referred'>('all');
   const shown = useMemo(() => {
+    const base = tab === 'referred' ? patients.filter((p) => p.referred) : patients;
     const s = q.trim().toLowerCase();
-    return s ? patients.filter((p) => [p.name, p.phone, p.email].some((v) => (v ?? '').toLowerCase().includes(s))) : patients;
-  }, [patients, q]);
+    return s ? base.filter((p) => [p.name, p.phone, p.email].some((v) => (v ?? '').toLowerCase().includes(s))) : base;
+  }, [patients, q, tab]);
   return (
     <>
-      <PageHeader title="Patients" />
-      <div className="toolbar"><div className="search"><Icon name="search" size={18} /><input type="search" placeholder="Search name, phone or email" aria-label="Search patients" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} /></div></div>
+      <PageHeader title="Patients" actions={<ButtonLink to="/refer" variant="primary" icon="plus">Refer a patient</ButtonLink>} />
+      <div className="toolbar">
+        <div className="search"><Icon name="search" size={18} /><input type="search" placeholder="Search name, phone or email" aria-label="Search patients" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} /></div>
+        <Segmented label="Show" value={tab} onChange={setTab} options={[{ value: 'all', label: 'All patients' }, { value: 'referred', label: 'Referred' }]} />
+      </div>
       {loading ? <LoadingList rows={6} />
-        : error && !data ? <div className="card"><ErrorState problem={describeProblem(error)} onRetry={reload} /></div>
-        : patients.length === 0 ? <div className="card"><EmptyState icon="patients" title="No patients yet" body="Patients you refer appear here, with their history." /></div>
-        : shown.length === 0 ? <div className="card"><EmptyState icon="search" title="No matches" action={<Button onClick={() => setQ('')}>Clear search</Button>} /></div>
+        : error && !data && patients.length === 0 ? <div className="card"><ErrorState problem={describeProblem(error)} onRetry={reload} /></div>
+        : patients.length === 0 ? <div className="card"><EmptyState icon="patients" title="No patients yet" body="Patients you refer and registered ResQ patients appear here." /></div>
+        : shown.length === 0 ? <div className="card"><EmptyState icon="search" title={q ? 'No matches' : 'No referred patients yet'} action={q ? <Button onClick={() => setQ('')}>Clear search</Button> : undefined} /></div>
         : <List label="Patients">{shown.map((p) => <PatientRow key={p.key} p={p} />)}</List>}
-      <p className="phase-note">Only patients you have referred are shown.</p>
     </>
   );
 }
 
 function PatientRow({ p }: { p: PatientSummary }) {
   const n = p.referrals.length;
-  return <ListRow to={`/patients/${p.key}`} leading={<Avatar name={p.name} tone="neutral" />} title={p.name} subtitle={`${n} ${n === 1 ? 'referral' : 'referrals'} · last ${formatRelative(p.last.createdAt)}`} />;
+  const sub = p.last
+    ? `${n} ${n === 1 ? 'referral' : 'referrals'} · last ${formatRelative(p.last.createdAt)}`
+    : [p.phone ? formatPhone(p.phone) : '', p.email].filter(Boolean).join(' · ') || 'Registered patient';
+  return <ListRow to={`/patients/${p.key}`} leading={<Avatar name={p.name} tone={n ? 'done' : 'neutral'} />} title={p.name} subtitle={sub} />;
 }
 
 export function PatientDetailPage() {
@@ -761,7 +768,7 @@ export function PatientDetailPage() {
   const { patients, loading, error, reload, data } = usePatients();
   const p = patients.find((x) => x.key === key);
   if (loading) return <><PageHeader title="Patient" back={{ to: '/patients', label: 'Patients' }} /><LoadingList rows={3} /></>;
-  if (error && !data) return <><PageHeader title="Patient" back={{ to: '/patients', label: 'Patients' }} /><div className="card"><ErrorState problem={describeProblem(error)} onRetry={reload} /></div></>;
+  if (error && !data && !p) return <><PageHeader title="Patient" back={{ to: '/patients', label: 'Patients' }} /><div className="card"><ErrorState problem={describeProblem(error)} onRetry={reload} /></div></>;
   if (!p) return <><PageHeader title="Patient not found" back={{ to: '/patients', label: 'Patients' }} /><div className="card"><EmptyState icon="search" title="We could not find this patient" action={<ButtonLink to="/patients" variant="primary">See your patients</ButtonLink>} /></div></>;
   const age = ageFrom(p.dob);
   return (
@@ -774,9 +781,13 @@ export function PatientDetailPage() {
           {p.address ? <div><dt>Address</dt><dd>{p.address}</dd></div> : null}
         </dl>
       </section>
-      <SectionHead title="Referrals" />
-      <List label="Referrals">{p.referrals.map((r) => <ReferralRow key={r.referralId} r={r} trailing={<span className="muted small">{formatDate(r.createdAt)}</span>} />)}</List>
-      <ButtonLink full variant="primary" icon="plus" to={`/refer?patient=${encodeURIComponent(p.key)}`}>Refer again</ButtonLink>
+      {p.referrals.length ? (
+        <>
+          <SectionHead title="Referrals" />
+          <List label="Referrals">{p.referrals.map((r) => <ReferralRow key={r.referralId} r={r} trailing={<span className="muted small">{formatDate(r.createdAt)}</span>} />)}</List>
+        </>
+      ) : null}
+      <ButtonLink full variant="primary" icon="plus" to={`/refer?patient=${encodeURIComponent(p.key)}`}>{p.referrals.length ? 'Refer again' : 'Refer patient'}</ButtonLink>
     </>
   );
 }

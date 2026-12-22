@@ -12,7 +12,7 @@
       "destination": "/api/index.js"
     },
     {
-      "source": "/((?!api/|assets/|icons/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.svg|theme-init\\.js).*)",
+      "source": "/((?!api/|assets/|icons/|sw\\.js|push-sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|favicon\\.svg|theme-init\\.js).*)",
       "destination": "/index.html"
     }
   ],

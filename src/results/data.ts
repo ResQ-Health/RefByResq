@@ -13,14 +13,14 @@ export function useResults() {
     const r = await api('GET /results', { query: { filter: 'all' }, signal });
     const results = Array.isArray(r.results) ? r.results.slice().sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt)) : [];
     return { results, unread: Number(r.unread) || 0, unacknowledgedCritical: Number(r.unacknowledgedCritical) || 0 };
-  }, 20_000);
+  });
 }
 
 export function useNotices() {
   return useResource<NoticesList>(features.resultsApi ? 'notices' : null, async (signal) => {
     const r = await api('GET /notifications', { signal });
     return { items: Array.isArray(r.items) ? r.items : [], unread: Number(r.unread) || 0, hasMore: Boolean(r.hasMore) };
-  }, 20_000);
+  });
 }
 
 /** Critical results not yet acknowledged, oldest first (the longest waiting comes first). */

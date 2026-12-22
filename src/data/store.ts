@@ -83,7 +83,7 @@ export interface Resource<T> {
   reload: () => Promise<void>;
 }
 
-export function useResource<T>(key: string | null, fetcher: (signal: AbortSignal) => Promise<T>, staleMs = 30_000): Resource<T> {
+export function useResource<T>(key: string | null, fetcher: (signal: AbortSignal) => Promise<T>, staleMs = 1_500): Resource<T> {
   useSyncExternalStore(
     (l) => {
       listeners.add(l);

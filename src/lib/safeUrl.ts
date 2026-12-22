@@ -13,9 +13,10 @@ export function safeExternalUrl(raw: string | null | undefined): string | null {
   }
 }
 
-/** Only https URLs, blob: from this page, or data: PNG/JPEG are shown as images. */
+/** Only https URLs, same-origin /api/files/ paths, blob: from this page, or data: PNG/JPEG are shown as images. */
 export function safeImage(u: string | undefined): string | null {
   if (!u) return null;
   if (u.startsWith('blob:') || /^data:image\/(png|jpeg);base64,/.test(u)) return u;
+  if (/^\/api\/files\/[A-Za-z0-9_/?=&%.-]+$/.test(u)) return u;
   return safeExternalUrl(u);
 }
