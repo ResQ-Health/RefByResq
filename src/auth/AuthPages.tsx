@@ -34,10 +34,10 @@ function AuthLayout({ back, kicker, title, lede, line, banner, children }: { bac
     <div className="si">
       <div className="si-col">
         <header className="si-top">
-          <Link to="/sign-in" className="si-brand" aria-label="RefByResQ sign in">
+          <a href={W} className="si-brand" aria-label="ResQ Health home">
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={30} height={30} />
             <b>RefByResQ</b>
-          </Link>
+          </a>
         </header>
         <main className="si-main">
           <div className="si-wrap">
